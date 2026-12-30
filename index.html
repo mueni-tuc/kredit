@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreditübersicht</title>
+<style>
+:root{--bg:#eef2f5;--card:#fff;--ink:#172b3a;--mut:#566a79;--line:#cfd9e0;--acc:#0b6e69;--bad:#a8322d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a22;--card:#192731;--ink:#e6eef3;--mut:#9db0be;--line:#31444f;--acc:#4cc4b8;--bad:#ff8f87;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1100px;margin:auto;padding:24px 16px}
+[hidden]{display:none!important}
+#login{max-width:340px;margin:18vh auto 0;grid-template-columns:1fr;border-top:6px solid var(--acc)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{font-size:1.5rem;color:var(--ink);font-weight:750}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;margin-top:16px}
+.card{grid-column:span 12;background:var(--card);border-radius:12px;padding:18px;min-width:0}
+.card h2{margin:0 0 10px}
+.kpi{grid-column:span 4}.kpi b{display:block;font-size:1.7rem;line-height:1.3}
+.haupt{background:#0b5955;color:#fff}.haupt p{color:#cdebe7}
+#ring{width:180px;aspect-ratio:1;border-radius:50%;margin:8px auto;display:grid;place-items:center}
+#ring span{width:74%;aspect-ratio:1;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:1.8rem;font-weight:750}
+svg{width:100%;height:auto;fill:var(--mut);font-size:13px}
+.card form{padding:0}
+@media(min-width:800px){.schmal{grid-column:span 4}.breit{grid-column:span 8}}
+@media(max-width:600px){.kpi{grid-column:span 12}}
+h1{font-size:1rem;margin:0;color:var(--mut);font-weight:500}
+h2{font-size:1.15rem;margin:32px 0 10px}
+#rest{font-size:clamp(2.6rem,11vw,4.5rem);font-weight:750;letter-spacing:-.03em;line-height:1.15}
+#raten{display:grid;grid-template-columns:repeat(auto-fill,minmax(20px,1fr));gap:4px;margin:14px 0 8px}
+#raten i{height:30px;border:1px solid var(--line);background:var(--card)}
+p{margin:4px 0;color:var(--mut)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;background:var(--card);padding:16px;border-radius:8px}
+label{display:grid;gap:4px;font-size:.9rem;color:var(--mut)}
+input,select,button,.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-width:0}
+button,.btn{cursor:pointer}
+form button{grid-column:1/-1;background:var(--acc);color:var(--card);border:0;font-weight:650}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#msg{color:var(--bad);min-height:1.5em}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:.85rem;color:var(--mut)}
+.num{text-align:right}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 8px}
+</style>
+</head>
+<body>
+<form id="login">
+  <h1>Kreditübersicht</h1>
+  <label>Passwort<input id="pw" type="password" autocomplete="current-password" required></label>
+  <button>Entsperren</button>
+  <p id="fehler" role="status"></p>
+</form>
+<main id="app" hidden>
+  <header><h1>Kreditübersicht</h1><button id="sperren" type="button">Sperren</button></header>
+  <div class="grid">
+    <section class="card kpi haupt"><p>Restschuld</p><b id="rest"></b><p>von 14.500 €</p></section>
+    <section class="card kpi"><p>Bereits getilgt</p><b id="bezahlt"></b><p id="sonder"></p></section>
+    <section class="card kpi"><p>Voraussichtlich abbezahlt</p><b id="ende"></b><p id="prognose"></p></section>
+    <section class="card schmal"><h2>Fortschritt</h2><div id="ring" role="img"><span id="prozent"></span></div></section>
+    <section class="card breit"><h2>Verlauf der Restschuld</h2><svg id="chart" viewBox="0 0 600 220" role="img" aria-label="Restschuld nach jeder Zahlung"></svg></section>
+    <section class="card"><h2>29 Raten zu je 500 €</h2><div id="raten" aria-hidden="true"></div></section>
+    <section class="card schmal">
+  <h2>Zahlung eintragen</h2>
+  <form id="form">
+    <label>Betrag in Euro<input id="betrag" type="number" min="0.01" step="0.01" value="500" required></label>
+    <label>Art<select id="art"><option>Monatsrate</option><option>Sonderzahlung</option></select></label>
+    <label>Zeitpunkt der Überweisung<input id="zeit" type="datetime-local" required></label>
+    <label>Notiz (optional)<input id="notiz" maxlength="80"></label>
+    <button>Zahlung speichern</button>
+  </form>
+  <p id="msg" role="status"></p>
+
+    </section>
+    <section class="card breit">
+  <h2>Verlauf aller Überweisungen</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Zeitpunkt</th><th>Art</th><th class="num">Betrag</th><th class="num">Restschuld</th><th>Notiz</th><th></th></tr></thead>
+    <tbody id="liste"></tbody>
+  </table></div>
+
+  <div class="tools">
+    <button id="export" type="button">Sicherung herunterladen</button>
+    <label class="btn">Sicherung laden <input id="import" type="file" accept=".json"></label>
+  </div>
+  <p>Lade ab und zu zusätzlich eine Sicherung herunter.</p>
+    </section>
+    <section class="card"><h2>GitHub-Speicherung</h2>
+      <p id="sync" role="status">Nicht verbunden. Einträge werden nur in diesem Browser gespeichert.</p>
+      <form id="gh">
+        <label>GitHub-Benutzername<input id="owner" required autocapitalize="off"></label>
+        <label>Privates Repository<input id="repo" required value="kredit-daten" autocapitalize="off"></label>
+        <label>Zugriffsschlüssel (Token)<input id="token" type="password" required autocomplete="off"></label>
+        <button>Verbinden</button>
+      </form>
+      <div class="tools"><button id="neu" type="button">Neu laden</button><button id="trennen" type="button">Trennen</button></div>
+    </section>
+  </div>
+</main>
+<script>
+const START = 1450000, RATE = 50000, KEY = "kredit-zahlungen"; // Beträge in Cent
+const $ = id => document.getElementById(id);
+const euro = c => (c / 100).toLocaleString("de-DE", {style:"currency", currency:"EUR"});
+const summe = l => l.reduce((s, z) => s + z.cent, 0);
+let zahlungen = [];
+try { zahlungen = JSON.parse(localStorage.getItem(KEY)) || []; }
+catch { $("msg").textContent = "Gespeicherte Daten konnten nicht gelesen werden."; }
+
+function speichern() {
+  try { localStorage.setItem(KEY, JSON.stringify(zahlungen)); return true; }
+  catch { $("msg").textContent = "Speichern im Browser nicht möglich. Bitte Sicherung herunterladen."; return false; }
+}
+let gh = null;
+try { gh = JSON.parse(localStorage.getItem("kredit-github")); } catch {}
+const status = t => $("sync").textContent = t;
+const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const gueltig = d => Array.isArray(d) && d.every(z => Number.isInteger(z.cent) && z.cent > 0 && typeof z.zeit === "string") && summe(d) <= START;
+
+async function api(c, pfad, body) {
+  const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${pfad}`, {
+    method: body ? "PUT" : "GET", cache: "no-store",
+    headers: {Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github+json"},
+    body: body && JSON.stringify(body)
+  });
+  if (r.status === 404 && !body && pfad) return null;
+  if (!r.ok) throw new Error(`GitHub meldet Fehler ${r.status}. Prüfe Name, Repository und Token.`);
+  return r.json();
+}
+async function holen(c) {
+  const f = await api(c, "/contents/daten.json");
+  if (!f) return {daten: null};
+  const bytes = Uint8Array.from(atob(f.content.replace(/\s/g, "")), x => x.charCodeAt(0));
+  const daten = JSON.parse(new TextDecoder().decode(bytes));
+  if (!gueltig(daten)) throw new Error("daten.json ist ungültig.");
+  return {daten, sha: f.sha};
+}
+async function senden(c, daten, sha) {
+  let bin = "";
+  new TextEncoder().encode(JSON.stringify(daten, null, 2)).forEach(n => bin += String.fromCharCode(n));
+  await api(c, "/contents/daten.json", {message: "Zahlungen aktualisiert", content: btoa(bin), sha});
+}
+// Aufgaben nacheinander ausführen, damit sich Speichervorgänge nicht überschreiben
+let schlange = Promise.resolve();
+function reihe(aufgabe) {
+  return schlange = schlange.then(aufgabe).then(() => true, e => {
+    status("Nicht gespeichert oder geladen: " + e.message);
+    $("msg").textContent = "Vorgang fehlgeschlagen. Details unter GitHub-Speicherung.";
+    return false;
+  });
+}
+const aendern = fn => reihe(async () => {
+  let neu;
+  if (gh) {
+    status("Speichere …");
+    const {daten, sha} = await holen(gh);
+    neu = fn(daten || []);
+    if (!gueltig(neu)) throw new Error("Die Summe wäre höher als der Kredit. Bitte neu laden.");
+    await senden(gh, neu, sha);
+    status("Mit GitHub synchronisiert.");
+  } else neu = fn(zahlungen);
+  zahlungen = neu; $("msg").textContent = ""; speichern(); zeichnen();
+});
+const laden = () => reihe(async () => {
+  if (!gh) return;
+  status("Lade …");
+  const {daten} = await holen(gh);
+  zahlungen = daten || []; speichern(); zeichnen();
+  status("Mit GitHub synchronisiert.");
+});
+function jetzt() {
+  const d = new Date();
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+function zeichnen() {
+  const bezahlt = summe(zahlungen), rest = START - bezahlt;
+  $("rest").textContent = euro(rest);
+  const proz = bezahlt / START * 100, text = proz.toLocaleString("de-DE", {maximumFractionDigits:1}) + " %";
+  $("bezahlt").textContent = euro(bezahlt);
+  $("sonder").textContent = `davon Sonderzahlungen: ${euro(summe(zahlungen.filter(z => z.art === "Sonderzahlung")))}`;
+  $("prozent").textContent = text;
+  $("ring").setAttribute("aria-label", text + " getilgt");
+  $("ring").style.background = `conic-gradient(var(--acc) ${proz}%,var(--line) 0)`;
+  let stand = START;
+  const werte = [START, ...[...zahlungen].sort((a, b) => a.zeit.localeCompare(b.zeit)).map(z => stand -= z.cent)];
+  const x = i => 70 + i * 515 / Math.max(1, werte.length - 1), y = v => 15 + (1 - v / START) * 175;
+  const pkt = werte.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+  $("chart").innerHTML = [START, START / 2, 0].map(v => `<path d="M70 ${y(v)}H585" stroke="var(--line)"/><text x="62" y="${y(v) + 4}" text-anchor="end">${(v / 100).toLocaleString("de-DE")} €</text>`).join("")
+    + `<polygon points="70,190 ${pkt} ${x(werte.length - 1)},190" fill="var(--acc)" opacity=".15"/><polyline points="${pkt}" fill="none" stroke="var(--acc)" stroke-width="3"/>`
+    + werte.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="var(--acc)"/>`).join("")
+    + `<text x="70" y="213">Start</text><text x="585" y="213" text-anchor="end">${zahlungen.length} Zahlungen</text>`;
+  $("raten").replaceChildren(...Array.from({length: START / RATE}, (_, i) => {
+    const feld = document.createElement("i");
+    const p = Math.max(0, Math.min(1, bezahlt / RATE - i)) * 100;
+    feld.style.background = `linear-gradient(90deg,var(--acc) ${p}%,var(--card) ${p}%)`;
+    return feld;
+  }));
+  const monate = Math.ceil(rest / RATE);
+  const ende = new Date(); ende.setDate(1); ende.setMonth(ende.getMonth() + monate);
+  $("ende").textContent = rest <= 0 ? "Geschafft" : ende.toLocaleDateString("de-DE", {month:"long", year:"numeric"});
+  $("prognose").textContent = rest <= 0 ? "Der Kredit ist vollständig abbezahlt." : `noch ${monate} ${monate === 1 ? "Rate" : "Raten"} zu 500 €`;
+
+  let offen = START;
+  const zeilen = [...zahlungen].sort((a, b) => a.zeit.localeCompare(b.zeit)).map(z => {
+    offen -= z.cent;
+    const tr = document.createElement("tr");
+    const werte = [new Date(z.zeit).toLocaleString("de-DE", {dateStyle:"medium", timeStyle:"short"}), z.art, euro(z.cent), euro(offen), z.notiz];
+    werte.forEach((w, i) => {
+      const td = tr.insertCell();
+      td.textContent = w;
+      if (i === 2 || i === 3) td.className = "num";
+    });
+    const b = document.createElement("button");
+    b.textContent = "Löschen";
+    b.onclick = () => {
+      if (b.textContent === "Löschen") { b.textContent = "Wirklich löschen?"; return; }
+      aendern(liste => {
+        const i = liste.findIndex(x => gleich(x, z));
+        return liste.filter((_, k) => k !== i);
+      });
+    };
+    tr.insertCell().append(b);
+    return tr;
+  }).reverse();
+  if (!zeilen.length) {
+    const tr = document.createElement("tr"), td = tr.insertCell();
+    td.colSpan = 6; td.textContent = "Noch keine Zahlungen. Trage oben die erste ein.";
+    zeilen.push(tr);
+  }
+  $("liste").replaceChildren(...zeilen);
+}
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const cent = Math.round(Number($("betrag").value) * 100), rest = START - summe(zahlungen);
+  if (!(cent > 0) || cent > rest) { $("msg").textContent = `Der Betrag muss zwischen 0,01 € und ${euro(rest)} liegen.`; return; }
+  const z = {cent, art: $("art").value, zeit: $("zeit").value, notiz: $("notiz").value.trim()};
+  const knopf = e.target.querySelector("button");
+  knopf.disabled = true;
+  if (await aendern(liste => [...liste, z])) {
+    $("notiz").value = ""; $("art").value = "Monatsrate"; $("betrag").value = 500; $("zeit").value = jetzt();
+  }
+  knopf.disabled = false;
+};
+$("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(zahlungen, null, 2)], {type:"application/json"}));
+  a.download = `kredit-sicherung-${jetzt().slice(0, 10)}.json`;
+  a.click();
+};
+$("import").onchange = async e => {
+  try {
+    const daten = JSON.parse(await e.target.files[0].text());
+    if (!gueltig(daten)) throw 0;
+    await aendern(() => daten);
+  } catch { $("msg").textContent = "Diese Datei ist keine gültige Sicherung."; }
+  e.target.value = "";
+};
+$("zeit").value = jetzt();
+
+const HASH = "d5c4a5b678580464d92f6ae18c9f7a2fa8932c9eaf07d9cf874c828c2ee4b876";
+function oeffnen() {
+  $("login").hidden = true; $("app").hidden = false; zeichnen();
+  if (gh) { $("owner").value = gh.owner; $("repo").value = gh.repo; $("token").placeholder = "gespeichert"; $("token").required = false; laden(); }
+}
+$("gh").onsubmit = e => {
+  e.preventDefault();
+  const c = {owner: $("owner").value.trim(), repo: $("repo").value.trim(), token: $("token").value.trim() || gh?.token};
+  reihe(async () => {
+    status("Verbinde …");
+    const info = await api(c, "");
+    if (!info.private) throw new Error("Das Repository ist öffentlich. Stelle es auf privat.");
+    const {daten, sha} = await holen(c);
+    // Beim Verbinden: Einträge dieses Geräts ergänzen, die auf GitHub noch fehlen
+    const fehlen = zahlungen.filter(z => !(daten || []).some(x => gleich(x, z)));
+    const neu = [...(daten || []), ...fehlen];
+    if (!gueltig(neu)) throw new Error("Zusammen wäre die Summe höher als der Kredit.");
+    if (!daten || fehlen.length) await senden(c, neu, sha);
+    gh = c; zahlungen = neu; speichern(); zeichnen();
+    localStorage.setItem("kredit-github", JSON.stringify(c));
+    $("token").value = ""; $("token").placeholder = "gespeichert"; $("token").required = false;
+    $("msg").textContent = "";
+    status("Mit GitHub synchronisiert.");
+  });
+};
+$("neu").onclick = laden;
+$("trennen").onclick = () => {
+  gh = null;
+  try { localStorage.removeItem("kredit-github"); } catch {}
+  $("token").placeholder = ""; $("token").required = true;
+  status("Nicht verbunden. Einträge werden nur in diesem Browser gespeichert.");
+};
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const roh = await crypto.subtle.digest("SHA-256", new TextEncoder().encode($("pw").value));
+  const hex = [...new Uint8Array(roh)].map(n => n.toString(16).padStart(2, "0")).join("");
+  if (hex !== HASH) { $("fehler").textContent = "Falsches Passwort. Bitte erneut versuchen."; return; }
+  try { sessionStorage.setItem("kredit-offen", "1"); } catch {}
+  $("pw").value = ""; $("fehler").textContent = "";
+  oeffnen();
+};
+$("sperren").onclick = () => {
+  try { sessionStorage.removeItem("kredit-offen"); } catch {}
+  $("app").hidden = true; $("login").hidden = false;
+};
+try { if (sessionStorage.getItem("kredit-offen")) oeffnen(); } catch {}
+</script>
+</body>
+</html>
